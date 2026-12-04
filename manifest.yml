@@ -1,0 +1,220 @@
+modules:
+  jira:globalPage:
+    - key: storepulse-page
+      title: StorePulse
+      resource: dashboard
+      resolver:
+        function: resolver
+  rovo:agent:
+    - key: retail-analyst
+      name: Retail Analyst
+      description: Investigates retail performance with StorePulse data, explains what drives changes, and turns approved recommendations into Jira tasks.
+      prompt: resource:agent-resource;prompts/retail-analyst.txt
+      conversationStarters:
+        - Why did Birmingham revenue fall?
+        - Which three stores need attention?
+        - Which products should we replenish first?
+        - Why is gross margin down?
+        - Create a recovery plan for Hoover.
+      actions:
+        - get-business-overview
+        - compare-stores
+        - analyze-metric
+        - analyze-inventory
+        - find-operational-issues
+        - generate-action-plan
+        - create-jira-tasks
+  action:
+    - key: get-business-overview
+      name: Get business overview
+      function: get-business-overview-fn
+      actionVerb: GET
+      description: Retrieve company or single-store KPIs (revenue, gross margin, units, return rate, discount rate, availability), inventory risk, open issues and category breakdown for a period, compared with the prior period of equal length.
+      inputs:
+        from:
+          title: Start date
+          type: string
+          required: false
+          description: Period start as YYYY-MM-DD. Omit to use the last 28 days.
+        to:
+          title: End date
+          type: string
+          required: false
+          description: Period end as YYYY-MM-DD. Omit to use the latest data date.
+        locationId:
+          title: Store
+          type: string
+          required: false
+          description: Store name such as Birmingham. Omit for all stores.
+    - key: compare-stores
+      name: Compare stores
+      function: compare-stores-fn
+      actionVerb: GET
+      description: Rank stores by attention need, revenue, growth or margin. Returns each store's revenue change, margin change, return rate, availability, open and overdue issues, triggered alerts and the reasons it needs attention.
+      inputs:
+        rankBy:
+          title: Ranking
+          type: string
+          required: false
+          description: One of attention, revenue, growth, margin. Default attention.
+        limit:
+          title: Number of stores
+          type: integer
+          required: false
+          description: How many stores to return. Default 6.
+        from:
+          title: Start date
+          type: string
+          required: false
+          description: Period start as YYYY-MM-DD. Omit for the last 28 days.
+        to:
+          title: End date
+          type: string
+          required: false
+          description: Period end as YYYY-MM-DD.
+    - key: analyze-metric
+      name: Analyze metric
+      function: analyze-metric-fn
+      actionVerb: GET
+      description: Investigate why a metric changed. Compares the period with the prior period, breaks the change down by category, and returns ranked contributing factors (stockouts, discounting, returns, unit cost, product mix, volume, open Jira issues) with evidence, caveats and assumptions.
+      inputs:
+        metric:
+          title: Metric
+          type: string
+          required: true
+          description: One of revenue, gross_margin, return_rate.
+        locationId:
+          title: Store
+          type: string
+          required: false
+          description: Store name such as Birmingham. Omit for all stores.
+        category:
+          title: Product category
+          type: string
+          required: false
+          description: Optional category such as Electronics.
+        from:
+          title: Start date
+          type: string
+          required: false
+          description: Period start as YYYY-MM-DD. Omit for the last 28 days.
+        to:
+          title: End date
+          type: string
+          required: false
+          description: Period end as YYYY-MM-DD.
+    - key: analyze-inventory
+      name: Analyze inventory
+      function: analyze-inventory-fn
+      actionVerb: GET
+      description: Inspect stock availability, sales velocity, days of cover and inventory risk. Returns the highest-priority stockout, low-stock and overstock items with recommended replenishment quantities and the data that is missing.
+      inputs:
+        locationId:
+          title: Store
+          type: string
+          required: false
+          description: Store name such as Birmingham. Omit for all stores.
+        category:
+          title: Product category
+          type: string
+          required: false
+          description: Optional category such as Electronics.
+        limit:
+          title: Number of items
+          type: integer
+          required: false
+          description: Maximum items to return. Default 10.
+    - key: find-operational-issues
+      name: Find operational issues
+      function: find-operational-issues-fn
+      actionVerb: GET
+      description: Retrieve open operational issues with owner, priority, due date, status and overdue flag, optionally for one store. Includes Jira issues created by StorePulse.
+      inputs:
+        locationId:
+          title: Store
+          type: string
+          required: false
+          description: Store name such as Birmingham. Omit for all stores.
+        limit:
+          title: Number of issues
+          type: integer
+          required: false
+          description: Maximum issues to return. Default 15.
+    - key: generate-action-plan
+      name: Generate action plan
+      function: generate-action-plan-fn
+      actionVerb: GET
+      description: Draft a prioritized recovery plan for one store, with findings, suggested actions, owner, due timeframe, related issues and a success measure for each action. Does not create anything.
+      inputs:
+        locationId:
+          title: Store
+          type: string
+          required: true
+          description: Store name such as Hoover.
+        from:
+          title: Start date
+          type: string
+          required: false
+          description: Period start as YYYY-MM-DD. Omit for the last 28 days.
+        to:
+          title: End date
+          type: string
+          required: false
+          description: Period end as YYYY-MM-DD.
+    - key: create-jira-tasks
+      name: Create Jira tasks
+      function: create-jira-tasks-fn
+      actionVerb: CREATE
+      description: Create Jira tasks from the action plan for a store. With confirmed false or omitted it only returns a preview and creates nothing. Call it with confirmed true only after the manager has explicitly approved the previewed tasks.
+      inputs:
+        locationId:
+          title: Store
+          type: string
+          required: true
+          description: Store name such as Hoover.
+        actionIds:
+          title: Action ids
+          type: string
+          required: false
+          description: Comma-separated action ids from generate-action-plan, or all.
+        projectKey:
+          title: Jira project key
+          type: string
+          required: false
+          description: Jira project key. Omit to use the default project from StorePulse settings.
+        confirmed:
+          title: Manager confirmed
+          type: boolean
+          required: true
+          description: true only after the manager explicitly approved the previewed tasks. Otherwise false.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: get-business-overview-fn
+      handler: index.getBusinessOverview
+    - key: compare-stores-fn
+      handler: index.compareStores
+    - key: analyze-metric-fn
+      handler: index.analyzeMetric
+    - key: analyze-inventory-fn
+      handler: index.analyzeInventory
+    - key: find-operational-issues-fn
+      handler: index.findOperationalIssues
+    - key: generate-action-plan-fn
+      handler: index.generateActionPlan
+    - key: create-jira-tasks-fn
+      handler: index.createJiraTasks
+resources:
+  - key: dashboard
+    path: static/dashboard/dist
+  - key: agent-resource
+    path: resource/agent
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - storage:app
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/REPLACE_WITH_ID_FROM_forge_register

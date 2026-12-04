@@ -1,0 +1,5 @@
+node_modules
+.forge
+static/dashboard/build
+static/dashboard/dist
+*.log

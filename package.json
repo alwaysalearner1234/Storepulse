@@ -1,0 +1,22 @@
+{
+  "name": "storepulse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "StorePulse: retail business intelligence and operations for Jira, built on Atlassian Forge.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build:ui": "npm --prefix static/dashboard run build",
+    "check:engine": "tsx scripts/check-engine.ts",
+    "lint:forge": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.1",
+    "@forge/kvs": "^2.1.3",
+    "@forge/resolver": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "~5.9.3"
+  }
+}
