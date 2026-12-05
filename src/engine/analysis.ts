@@ -218,6 +218,14 @@ function pairStats(ds: Dataset, range: Range, scope: Scope): Map<string, PairSta
     v.days++;
     if (i.onHand <= 0) v.stockoutDays++;
   }
+  // Snapshots may be sparse (imported data): scale to days-equivalent over the period.
+  const periodDays = diffDays(range.from, range.to) + 1;
+  for (const v of out.values()) {
+    if (v.days > 0 && v.days !== periodDays) {
+      v.stockoutDays = Math.round((v.stockoutDays / v.days) * periodDays);
+      v.days = periodDays;
+    }
+  }
   return out;
 }
 
@@ -494,7 +502,10 @@ export function analyzeMetric(
 
   const caveats: string[] = [
     'Drivers are associated factors ranked by estimated dollar effect. They are not proof of cause.',
-    'Data source is the built-in sample retailer, not live POS or inventory data.',
+    ds.source === 'sample'
+      ? 'Data source is the built-in sample retailer, not live POS or inventory data.'
+      : 'Data comes from the files or connector you imported. Check the data-quality notes below.',
+    ...ds.quality,
   ];
   if (!cov.covered) {
     caveats.push(

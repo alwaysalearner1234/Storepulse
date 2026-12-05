@@ -10,8 +10,9 @@ import { addDays, diffDays, isIsoDate } from '../engine/dates';
 import { analyzeInventory } from '../engine/inventory';
 import { groupBy, isOpen, isOverdue } from '../engine/metrics';
 import { generateActionPlan } from '../engine/plan';
-import { getSampleDataset, SAMPLE_DAYS } from '../engine/sampleData';
+import { getSampleDataset } from '../engine/sampleData';
 import type { Dataset, Range, Scope, Settings } from '../engine/types';
+import { loadImportedDataset } from './dataStore';
 import { createIssue, withLiveIssues } from './jira';
 import { appendTaskLog, loadAlertStatuses, loadSettings } from './storage';
 
@@ -21,12 +22,32 @@ export class InputError extends Error {}
 export interface Context {
   ds: Dataset;
   settings: Settings;
+  /** Set when the requested data mode could not be used and the sample is shown instead. */
+  warning?: string;
+  origins?: string[];
 }
 
 export async function loadContext(): Promise<Context> {
-  const [settings, base] = await Promise.all([loadSettings(), Promise.resolve(getSampleDataset())]);
+  const settings = await loadSettings();
+  let base = getSampleDataset();
+  let warning: string | undefined;
+  let origins: string[] | undefined;
+  if (settings.dataMode === 'imported') {
+    try {
+      const imported = await loadImportedDataset();
+      if (imported) {
+        base = imported.ds;
+        origins = imported.origins;
+      } else {
+        warning = 'Imported data is selected but no sales have been imported yet. Showing the sample retailer.';
+      }
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : 'unknown error';
+      warning = `Imported data could not be used (${reason}). Showing the sample retailer.`;
+    }
+  }
   const ds = await withLiveIssues(base);
-  return { ds, settings };
+  return { ds, settings, warning, origins };
 }
 
 export interface RawFilters {
@@ -36,7 +57,7 @@ export interface RawFilters {
   category?: unknown;
 }
 
-const MAX_SPAN_DAYS = SAMPLE_DAYS;
+const MAX_SPAN_DAYS = 366;
 
 /** Validate user- or LLM-supplied filters. Defaults to the last 28 days of data. */
 export function parseFilters(ds: Dataset, raw: RawFilters = {}): { range: Range; scope: Scope } {
@@ -88,7 +109,12 @@ export function bootstrap(ctx: Context) {
     defaultRange: parseFilters(ds).range,
     locations: ds.locations,
     categories: [...new Set(ds.products.map((p) => p.category))],
-    dataSource: { type: ds.source, note: 'Built-in sample retailer. Figures are fictional.' },
+    dataSource: {
+      type: ds.source,
+      note: ds.source === 'sample' ? 'Built-in sample retailer. Figures are fictional.' : `Imported data: ${(ctx.origins ?? []).join(', ') || 'uploaded files'}.`,
+      warning: ctx.warning ?? null,
+      quality: ds.quality,
+    },
   };
 }
 

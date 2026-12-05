@@ -58,13 +58,25 @@ export function analyzeInventory(
     const k = `${s.locationId}|${s.sku}`;
     unitsByPair.set(k, (unitsByPair.get(k) ?? 0) + s.qty);
   }
-  const outDays = new Map<string, number>();
-  const latest = new Map<string, { onHand: number; inbound: number }>();
+  // Snapshots may be sparse (imported data). Use the latest snapshot on or before asOf,
+  // and scale out-of-stock snapshots to days-equivalent over the velocity window.
+  const outSnaps = new Map<string, number>();
+  const snaps = new Map<string, number>();
+  const latest = new Map<string, { onHand: number; inbound: number; date: string }>();
   for (const i of ds.inventory) {
     if (i.date > asOf) continue;
     const k = `${i.locationId}|${i.sku}`;
-    if (i.date === asOf) latest.set(k, { onHand: i.onHand, inbound: i.inbound });
-    if (i.date >= winFrom && i.onHand <= 0) outDays.set(k, (outDays.get(k) ?? 0) + 1);
+    const prev = latest.get(k);
+    if (!prev || i.date > prev.date) latest.set(k, { onHand: i.onHand, inbound: i.inbound, date: i.date });
+    if (i.date >= winFrom) {
+      snaps.set(k, (snaps.get(k) ?? 0) + 1);
+      if (i.onHand <= 0) outSnaps.set(k, (outSnaps.get(k) ?? 0) + 1);
+    }
+  }
+  const outDays = new Map<string, number>();
+  for (const [k, n] of outSnaps) {
+    const total = snaps.get(k) ?? 0;
+    outDays.set(k, total > 0 ? Math.round((n / total) * VELOCITY_WINDOW_DAYS) : 0);
   }
 
   const items: InventoryItem[] = [];
@@ -91,6 +103,7 @@ export function analyzeInventory(
       if (velocity === null) notes.push('Out of stock for the whole window, so sales velocity cannot be measured.');
       if (stockoutDays > 0) notes.push(`Out of stock on ${stockoutDays} of the last ${VELOCITY_WINDOW_DAYS} days.`);
       if (snap.inbound > 0) notes.push(`${snap.inbound} units inbound; expected arrival date is not in the data.`);
+      if (snap.date !== asOf) notes.push(`Latest snapshot is from ${snap.date}.`);
 
       const recommendedQty =
         velocity !== null && (status === 'stockout' || status === 'low')
@@ -146,6 +159,8 @@ export function analyzeInventory(
     },
     items,
     missingData: [
+      ...(ds.inventory.length === 0 ? ['No inventory snapshots have been provided, so no stock analysis is possible.'] : []),
+      ...ds.quality,
       'Supplier lead times and purchase-order arrival dates are not in the dataset. Replenishment quantities target the configured days of cover and do not account for supplier delays.',
       'Sales velocity is measured over in-stock days only. Demand lost while an item was out of stock is estimated, not observed.',
     ],

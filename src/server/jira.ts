@@ -44,7 +44,7 @@ export async function fetchLiveIssues(ds: Dataset): Promise<OperationalIssue[]> 
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
-        jql: `labels = ${LABEL_BASE} ORDER BY created DESC`,
+        jql: `labels = ${LABEL_BASE} OR labels in (${ds.locations.slice(0, 80).map((l) => `store-${l.id}`).join(', ')}) ORDER BY created DESC`,
         fields: ['summary', 'status', 'priority', 'assignee', 'duedate', 'created', 'labels'],
         maxResults: 50,
       }),
@@ -66,7 +66,7 @@ export async function fetchLiveIssues(ds: Dataset): Promise<OperationalIssue[]> 
     if (!r.ok) return [];
     return r.data.issues.map((i): OperationalIssue => {
       const labels = i.fields.labels ?? [];
-      const loc = labels.find((l) => l.startsWith('sp-store-'))?.slice('sp-store-'.length) ?? '';
+      const loc = (labels.find((l) => l.startsWith('sp-store-'))?.slice('sp-store-'.length) ?? labels.find((l) => l.startsWith('store-'))?.slice('store-'.length)) ?? '';
       const kind = labels.find((l) => l.startsWith('sp-kind-'))?.slice('sp-kind-'.length) ?? 'follow-up';
       const prio = i.fields.priority?.name;
       return {

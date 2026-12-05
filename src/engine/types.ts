@@ -76,7 +76,9 @@ export interface Dataset {
   issues: OperationalIssue[];
   productBySku: Map<string, Product>;
   locationById: Map<string, Location>;
-  source: 'sample';
+  source: 'sample' | 'imported';
+  /** Human-readable data-quality notes shown as caveats (missing fields, excluded rows). */
+  quality: string[];
 }
 
 export interface Settings {
@@ -104,6 +106,10 @@ export interface Settings {
   /** Jira project that receives follow-up tasks. Empty means "ask". */
   jiraProjectKey: string;
   jiraIssueType: string;
+  /** Which dataset the app analyses. */
+  dataMode: 'sample' | 'imported';
+  /** Confluence label that marks approved playbook pages. */
+  playbookLabel: string;
 }
 
 export interface Range {

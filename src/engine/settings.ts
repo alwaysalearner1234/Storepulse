@@ -14,9 +14,11 @@ export const DEFAULT_SETTINGS: Settings = {
   alertWindowDays: 28,
   jiraProjectKey: '',
   jiraIssueType: 'Task',
+  dataMode: 'sample',
+  playbookLabel: 'storepulse-playbook',
 };
 
-type NumericKey = Exclude<keyof Settings, 'currency' | 'jiraProjectKey' | 'jiraIssueType'>;
+type NumericKey = Exclude<keyof Settings, 'currency' | 'jiraProjectKey' | 'jiraIssueType' | 'dataMode' | 'playbookLabel'>;
 
 const LIMITS: Record<NumericKey, [number, number]> = {
   revenueDropAlertPct: [1, 90],
@@ -57,6 +59,15 @@ export function sanitizeSettings(input: unknown, current: Settings = DEFAULT_SET
     const t = String(src.jiraIssueType).trim();
     if (t.length === 0 || t.length > 60) throw new Error('Jira issue type must be 1 to 60 characters.');
     out.jiraIssueType = t;
+  }
+  if (src.dataMode !== undefined) {
+    if (src.dataMode !== 'sample' && src.dataMode !== 'imported') throw new Error('Data mode must be sample or imported.');
+    out.dataMode = src.dataMode;
+  }
+  if (src.playbookLabel !== undefined) {
+    const l = String(src.playbookLabel).trim();
+    if (!/^[a-zA-Z0-9_-]{1,50}$/.test(l)) throw new Error('Playbook label may contain letters, digits, - and _ (max 50).');
+    out.playbookLabel = l;
   }
   return out;
 }

@@ -141,6 +141,7 @@ export function groupBy(
   if (by === 'location') for (const l of ds.locations) keys.set(l.id, l.name);
   if (by === 'sku') for (const p of ds.products) keys.set(p.sku, p.name);
   const rows: GroupRow[] = [];
+  const buckets = by === 'sku' ? skuBuckets(ds) : null;
   for (const [key, label] of keys) {
     const s: Scope = { ...scope };
     if (by === 'category') {
@@ -152,7 +153,7 @@ export function groupBy(
     } else {
       const prod = ds.productBySku.get(key);
       if (scope.category && prod?.category !== scope.category) continue;
-      rows.push({ key, label, totals: skuTotals(ds, range, key, scope), prior: skuTotals(ds, prior, key, scope) });
+      rows.push({ key, label, totals: skuTotals(ds, buckets!, range, key, scope), prior: skuTotals(ds, buckets!, prior, key, scope) });
       continue;
     }
     rows.push({ key, label, totals: computeTotals(ds, range, s), prior: computeTotals(ds, prior, s) });
@@ -160,12 +161,17 @@ export function groupBy(
   return rows;
 }
 
-function skuTotals(ds: Dataset, range: Range, sku: string, scope: Scope): Totals {
-  const sub: Dataset = {
-    ...ds,
-    sales: ds.sales.filter((s) => s.sku === sku),
-    returns: ds.returns.filter((r) => r.sku === sku),
-  };
+/** Per-SKU totals computed from pre-bucketed records (one pass over the data, not one per SKU). */
+function skuBuckets(ds: Dataset) {
+  const sales = new Map<string, Dataset['sales']>();
+  const returns = new Map<string, Dataset['returns']>();
+  for (const s of ds.sales) (sales.get(s.sku) ?? sales.set(s.sku, []).get(s.sku)!).push(s);
+  for (const r of ds.returns) (returns.get(r.sku) ?? returns.set(r.sku, []).get(r.sku)!).push(r);
+  return { sales, returns };
+}
+
+function skuTotals(ds: Dataset, buckets: ReturnType<typeof skuBuckets>, range: Range, sku: string, scope: Scope): Totals {
+  const sub: Dataset = { ...ds, sales: buckets.sales.get(sku) ?? [], returns: buckets.returns.get(sku) ?? [] };
   return computeTotals(sub, range, scope);
 }
 

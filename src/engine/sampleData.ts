@@ -215,6 +215,7 @@ export function buildSampleDataset(endDate: string): Dataset {
     productBySku: new Map(products.map((x) => [x.sku, x])),
     locationById: new Map(locations.map((x) => [x.id, x])),
     source: 'sample',
+    quality: [],
   };
 }
 
