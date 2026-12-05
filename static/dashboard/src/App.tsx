@@ -1,10 +1,11 @@
 import { rovo } from '@forge/bridge';
 import { useCallback, useEffect, useState } from 'react';
-import { type Bootstrap, type Filters, type Settings } from './api';
+import { call, type Bootstrap, type Filters, type Settings } from './api';
 import { Status } from './components';
 import { addDays } from './format';
 import { useResolver } from './hooks';
 import { InventoryPage, OverviewPage, ProductsPage, StoresPage, type PageProps } from './pages/Analytics';
+import { DataPage } from './pages/Data';
 import { AlertsPage, PlanPage, SettingsPage } from './pages/Operations';
 
 const TABS = [
@@ -14,6 +15,7 @@ const TABS = [
   ['inventory', 'Inventory & fulfillment'],
   ['alerts', 'Alerts & operations'],
   ['plan', 'Insights & action plan'],
+  ['data', 'Data & imports'],
   ['settings', 'Settings'],
 ] as const;
 
@@ -38,6 +40,7 @@ function Shell({ initial }: { initial: Bootstrap }) {
     category: '',
   });
   const [rovoMsg, setRovoMsg] = useState<string | null>(null);
+  const [dataVersion, setDataVersion] = useState(0);
 
   const setFilters = useCallback((patch: Partial<Filters>) => setFiltersState((f) => ({ ...f, ...patch })), []);
 
@@ -45,6 +48,14 @@ function Shell({ initial }: { initial: Bootstrap }) {
   useEffect(() => {
     if (filters.from > filters.to) setFiltersState((f) => ({ ...f, from: f.to }));
   }, [filters.from, filters.to]);
+
+  /** Reload bootstrap after the data source changes and reset filters to the new data range. */
+  const refreshBoot = async () => {
+    const b = await call<Bootstrap>('bootstrap');
+    setBoot(b);
+    setFiltersState({ from: b.defaultRange.from, to: b.defaultRange.to, locationId: '', category: '' });
+    setDataVersion((v) => v + 1);
+  };
 
   const preset = (days: number) => {
     const to = boot.dataRange.to;
@@ -78,7 +89,8 @@ function Shell({ initial }: { initial: Bootstrap }) {
           <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined}>{label}</button>
         ))}
       </nav>
-      {tab !== 'settings' && (
+      {boot.dataSource.warning && tab !== 'data' && <div className="notice error">{boot.dataSource.warning}</div>}
+      {tab !== 'settings' && tab !== 'data' && (
         <div className="filters" role="group" aria-label="Filters">
           <label>From <input type="date" value={filters.from} min={boot.dataRange.from} max={filters.to} onChange={(e) => e.target.value && setFilters({ from: e.target.value })} /></label>
           <label>To <input type="date" value={filters.to} min={filters.from} max={boot.dataRange.to} onChange={(e) => e.target.value && setFilters({ to: e.target.value })} /></label>
@@ -100,13 +112,14 @@ function Shell({ initial }: { initial: Bootstrap }) {
           <span className="muted small">Compared with the {days} days before {filters.from}</span>
         </div>
       )}
-      <main>
+      <main key={dataVersion}>
         {tab === 'overview' && <OverviewPage {...pageProps} />}
         {tab === 'stores' && <StoresPage {...pageProps} />}
         {tab === 'products' && <ProductsPage {...pageProps} />}
         {tab === 'inventory' && <InventoryPage {...pageProps} />}
         {tab === 'alerts' && <AlertsPage {...pageProps} />}
         {tab === 'plan' && <PlanPage {...pageProps} />}
+        {tab === 'data' && <DataPage boot={boot} onDataChanged={refreshBoot} />}
         {tab === 'settings' && <SettingsPage boot={boot} onSaved={(s: Settings) => setBoot({ ...boot, settings: s })} />}
       </main>
       <footer className="foot">

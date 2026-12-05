@@ -1,8 +1,8 @@
 # StorePulse
 
-Retail business intelligence for Jira, built on Atlassian Forge. It has a Jira global page (Custom UI, React + TypeScript) and a Rovo agent, **Retail Analyst**, that calls StorePulse backend tools. This is the hackathon P0 scope from the concept brief.
+Retail business intelligence for Jira, built on Atlassian Forge. It has a Jira global page (Custom UI, React + TypeScript) and a Rovo agent, **Retail Analyst**, that calls StorePulse backend tools. All three MVP phases from the concept brief (P0, P1, P2) are implemented.
 
-## What is in P0
+## What is built
 
 | Capability | Where |
 | --- | --- |
@@ -13,11 +13,14 @@ Retail business intelligence for Jira, built on Atlassian Forge. It has a Jira g
 | Rules-based alerts with evidence and acknowledgement | `src/engine/alerts.ts` |
 | Inventory risk and replenishment quantities | `src/engine/inventory.ts` |
 | Action plans and approved Jira task creation | `src/engine/plan.ts`, `src/server/service.ts` |
-| Rovo agent and 7 actions | `manifest.yml`, `resource/agent/prompts/retail-analyst.txt`, `src/index.ts` |
+| Rovo agent and 8 actions | `manifest.yml`, `resource/agent/prompts/retail-analyst.txt`, `src/index.ts` |
+| **P1** CSV/XLSX import with field mapping, validation and history | `src/engine/importSchema.ts`, `src/server/dataStore.ts`, `static/dashboard/src/pages/Data.tsx` |
+| **P1** Confluence playbook search (agent action and UI card) | `src/server/confluence.ts` |
+| **P2** Shopify connector (orders, refunds, costs, stock) | `src/engine/shopifyMap.ts`, `src/server/shopify.ts` |
 
 Planted story in the sample data: Birmingham revenue falls about 14% because Electronics and Home SKUs stock out after delayed replenishment, with rising returns. Hoover gross margin falls about 2.5 pts from deep Apparel markdowns. Home & Kitchen unit costs rise 9% chain-wide.
 
-Not in P0: CSV import (P1), Confluence playbook search (P1), live connectors (P2), forecasting, Jira dashboard widget.
+Not built: forecasting and predictive insights, the optional Jira dashboard widget, saved/recurring reports, and alert notifications (alerts are shown in the app and acknowledged there).
 
 ## Run it
 
@@ -37,10 +40,32 @@ Then open **Apps > StorePulse** in Jira. In **Settings** (Jira admin) pick the p
 
 Re-run `npm run build:ui` before each `forge deploy` that changes the UI. Use `forge tunnel` for the backend; run `npm --prefix static/dashboard run dev` only for layout work, since Forge bridge calls need the Jira host.
 
+## Using your own data (P1)
+
+Open **Data & imports**. Import `Products`, `Sales`, `Returns` and `Inventory` files (CSV or XLSX, first sheet, header row required). Pick a column for each field (common header names are mapped automatically), press **Check my data** to see row-level problems, then import. A Jira administrator then presses **Switch to imported data**.
+
+- Dates: `YYYY-MM-DD` or US `M/D/YYYY`. Money may contain `$` and thousands separators.
+- Invalid rows are skipped and listed. Conflicting amounts (gross minus discount not equal to net) are rejected, not reconciled.
+- Sales rows need a cost, either a cost column or a products file with unit cost. Rows without one are excluded and the app reports how many.
+- No inventory file means no availability or replenishment analysis. Sparse snapshots (for example weekly) work; stockout days are scaled and flagged.
+- Limits (Forge storage): sales 20,000 rows, returns 10,000, inventory 30,000, products 2,000. Each import replaces that table.
+- Anyone who can open the app can upload. Only Jira administrators can switch the data source, delete tables or connect Shopify. Uploads are logged in the import history.
+
+## Confluence playbooks (P1)
+
+Add the label `storepulse-playbook` (configurable in Settings) to approved procedure pages in Confluence. The Retail Analyst action `search-playbooks` and the **Related playbooks** card on the plan page search those pages as the current user. The app must also be installed in Confluence: `forge install -e development --product confluence --site <site>`.
+
+## Shopify connector (P2)
+
+In **Data & imports** (administrators), enter the shop domain and either an Admin API access token or the app's client ID and secret (client credentials grant). Credentials go to Forge secret storage and never return to the browser. **Sync now** pulls up to 60 days of orders, refunds, product categories, item costs, locations and current stock levels, and replaces the imported tables. The Shopify app needs `read_orders`, `read_products`, `read_inventory`, `read_locations` (and `read_all_orders` for older orders).
+
+It uses the REST Admin API (version 2026-10), which Shopify labels legacy but still serves. Orders are aggregated per day, store and SKU. Online orders appear as the store "Online". Inventory is one snapshot at sync time. Items with no cost in Shopify are excluded from margin analysis. The mapping is covered by `npm run check:import` against a fixture; it has not been run against a live shop.
+
 ## Checks
 
 - `npm run typecheck` checks the backend. `npm --prefix static/dashboard run typecheck` checks the UI.
 - `npm run check:engine` prints KPIs, store ranking, alerts, drivers and a plan for the sample data.
+- `npm run check:import` runs 11 assertions: validation rules, header mapping, building a dataset from imported rows (it reproduces the sample's KPIs exactly), cost handling, sparse inventory, and the Shopify mapper.
 
 ## Design notes
 
@@ -48,9 +73,9 @@ Re-run `npm run build:ui` before each `forge deploy` that changes the UI. Use `f
 - **Drivers are associations**, ranked by estimated dollar effect, with confidence labels and caveats. Missed sales from stockouts are an estimate.
 - **Jira task creation is two-step.** The `create-jira-tasks` action only returns a preview unless `confirmed=true`. Task content is regenerated on the server from stable action ids, so the model cannot inject text. Issues are created with `asUser()`, so Jira permissions apply. The UI always shows an approval dialog first.
 - **Authorization** never relies on LLM inputs. Settings changes require Jira admin. Alert ids and filters are validated.
-- **Scopes**: `read:jira-work`, `write:jira-work`, `storage:app`. Storage holds settings, alert acknowledgements and a task audit log, scoped per installation by Forge.
+- **Scopes**: `read:jira-work`, `write:jira-work`, `storage:app`, `search:confluence`, `read:confluence-content.summary`, and egress to `*.myshopify.com`. Storage holds settings, alert acknowledgements, the task audit log, imported tables and Shopify credentials (secret store), scoped per installation by Forge.
 - Sample operational issues use keys `SPD-1xx`. Issues StorePulse creates in Jira carry the label `storepulse` and are read back live.
 
 ## Verify before relying on it
 
-This was built without a logged-in Forge CLI, so these have not run against a real site: `forge lint`, deploy and install, `rovo.open`, Jira issue creation (issue type name and required fields vary by project), and agent tool selection. The manifest follows the current Forge docs for `rovo:agent`, `action` and `jira:globalPage`, but recheck module and scope requirements as the brief advises.
+This was built without a logged-in Forge CLI, so these have not run against a real site: `forge lint`, deploy and install, `rovo.open`, Jira issue creation (issue type name and required fields vary by project), agent tool selection, Confluence CQL search, Forge KVS chunk storage under real load, XLSX parsing in the Custom UI (the CSP may differ), and the Shopify API calls. Adding scopes or egress changes requires `forge install --upgrade`. The manifest follows the current Forge docs for `rovo:agent`, `action` and `jira:globalPage`, but recheck module and scope requirements as the brief advises.

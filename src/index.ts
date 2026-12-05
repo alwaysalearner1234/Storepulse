@@ -1,7 +1,11 @@
 import Resolver from '@forge/resolver';
+import { IMPORT_KINDS, validateRows, type ImportKind } from './engine/importSchema';
 import { sanitizeSettings } from './engine/settings';
+import { searchPlaybooks as findPlaybooks } from './server/confluence';
+import { clearTable, finalizeImport, ImportError, loadStatus, writeChunk } from './server/dataStore';
 import { isJiraAdmin, listProjects } from './server/jira';
 import * as svc from './server/service';
+import { clearShopifyConfig, getShopifyStatus, saveShopifyConfig, syncShopify } from './server/shopify';
 import { acknowledgeAlert, loadSettings, loadTaskLog, saveSettings } from './server/storage';
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -10,7 +14,7 @@ async function safe<T>(fn: () => Promise<T> | T): Promise<Result<T>> {
   try {
     return { ok: true, data: await fn() };
   } catch (e) {
-    if (e instanceof svc.InputError) return { ok: false, error: e.message };
+    if (e instanceof svc.InputError || e instanceof ImportError) return { ok: false, error: e.message };
     console.error('StorePulse error', e instanceof Error ? e.stack : e);
     return { ok: false, error: e instanceof Error && e.message ? e.message : 'Unexpected error. Check the app logs.' };
   }
@@ -65,6 +69,61 @@ resolver.define('saveSettings', ({ payload }) =>
   }),
 );
 
+async function requireAdmin(action: string): Promise<void> {
+  if (!(await isJiraAdmin())) throw new svc.InputError(`Only Jira administrators can ${action}.`);
+}
+
+// Data imports. Any user with access to the app can upload data (recorded in the history);
+// only administrators can switch the app to use it, clear it, or connect Shopify.
+resolver.define('importStatus', () =>
+  safe(async () => ({ ...(await loadStatus()), shopify: await getShopifyStatus() })),
+);
+resolver.define('importValidate', ({ payload }) =>
+  safe(() => {
+    const p = obj(payload);
+    if (!(IMPORT_KINDS as string[]).includes(String(p.kind))) throw new svc.InputError('Unknown import type.');
+    const rows = Array.isArray(p.rows) ? p.rows.slice(0, 2000) : [];
+    const r = validateRows(p.kind as ImportKind, rows, Number(p.firstRow) > 0 ? Number(p.firstRow) : 1);
+    return { accepted: r.rows.length, rejected: r.rejected, errors: r.errors.slice(0, 20) };
+  }),
+);
+resolver.define('importChunk', ({ payload }) => safe(() => writeChunk(obj(payload) as Parameters<typeof writeChunk>[0])));
+resolver.define('importFinalize', ({ payload, context }) =>
+  safe(() => finalizeImport(obj(payload) as Parameters<typeof finalizeImport>[0], context.accountId ?? 'unknown')),
+);
+resolver.define('importClear', ({ payload }) =>
+  safe(async () => {
+    await requireAdmin('delete imported data');
+    await clearTable(obj(payload).kind);
+    return { cleared: String(obj(payload).kind) };
+  }),
+);
+resolver.define('shopifySave', ({ payload }) =>
+  safe(async () => {
+    await requireAdmin('connect Shopify');
+    await saveShopifyConfig(obj(payload));
+    return getShopifyStatus();
+  }),
+);
+resolver.define('shopifyDisconnect', () =>
+  safe(async () => {
+    await requireAdmin('disconnect Shopify');
+    await clearShopifyConfig();
+    return getShopifyStatus();
+  }),
+);
+resolver.define('shopifySync', ({ payload, context }) =>
+  safe(async () => {
+    await requireAdmin('sync Shopify data');
+    const result = await syncShopify(obj(payload).days, context.accountId ?? 'unknown');
+    await saveSettings({ dataMode: 'imported' });
+    return result;
+  }),
+);
+resolver.define('playbooks', ({ payload }) =>
+  safe(async () => findPlaybooks((await loadSettings()).playbookLabel, obj(payload).query, 5)),
+);
+
 export const handler = resolver.getDefinitions();
 
 /* ------------------------------------------------------------------ */
@@ -117,6 +176,10 @@ export function findOperationalIssues(payload: ActionArgs) {
     const all = svc.issues(await svc.loadContext(), payload).filter((i) => i.open);
     return { count: all.length, issues: truncate(all, payload.limit, 15) };
   });
+}
+
+export function searchPlaybooks(payload: ActionArgs) {
+  return run(async () => findPlaybooks((await loadSettings()).playbookLabel, payload.query, Number(payload.limit) || 5));
 }
 
 export function generateActionPlan(payload: ActionArgs) {

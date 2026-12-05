@@ -23,6 +23,7 @@ modules:
         - analyze-inventory
         - find-operational-issues
         - generate-action-plan
+        - search-playbooks
         - create-jira-tasks
   action:
     - key: get-business-overview
@@ -161,6 +162,22 @@ modules:
           type: string
           required: false
           description: Period end as YYYY-MM-DD.
+    - key: search-playbooks
+      name: Search playbooks
+      function: search-playbooks-fn
+      actionVerb: GET
+      description: Find approved Confluence playbooks and operating procedures (pages carrying the configured playbook label) that match a topic such as replenishment, markdowns, returns or supplier costs. Returns title, link and excerpt. Only pages the current user can view are returned.
+      inputs:
+        query:
+          title: Topic
+          type: string
+          required: false
+          description: Short topic to search for, for example "replenishment" or "markdown approval". Omit to list recent playbooks.
+        limit:
+          title: Number of results
+          type: integer
+          required: false
+          description: Maximum results to return. Default 5.
     - key: create-jira-tasks
       name: Create Jira tasks
       function: create-jira-tasks-fn
@@ -202,6 +219,8 @@ modules:
       handler: index.findOperationalIssues
     - key: generate-action-plan-fn
       handler: index.generateActionPlan
+    - key: search-playbooks-fn
+      handler: index.searchPlaybooks
     - key: create-jira-tasks-fn
       handler: index.createJiraTasks
 resources:
@@ -214,6 +233,12 @@ permissions:
     - read:jira-work
     - write:jira-work
     - storage:app
+    - search:confluence
+    - read:confluence-content.summary
+  external:
+    fetch:
+      backend:
+        - '*.myshopify.com'
 app:
   runtime:
     name: nodejs22.x

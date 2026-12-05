@@ -3,6 +3,7 @@ import type { Alert } from '../../../src/engine/alerts';
 import type { getBusinessOverview, MetricAnalysis, StoreRow } from '../../../src/engine/analysis';
 import type { InventoryAnalysis } from '../../../src/engine/inventory';
 import type { ActionPlan } from '../../../src/engine/plan';
+import type { ImportKind } from '../../../src/engine/importSchema';
 import type { Location, OperationalIssue, Range, Settings } from '../../../src/engine/types';
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -28,7 +29,7 @@ export interface Bootstrap {
   defaultRange: Range;
   locations: Location[];
   categories: string[];
-  dataSource: { type: string; note: string };
+  dataSource: { type: string; note: string; warning: string | null; quality: string[] };
   isAdmin: boolean;
   accountId: string | null;
 }
@@ -63,6 +64,43 @@ export interface CreateResult {
   created: Array<{ key: string; actionId: string; summary: string }>;
   failures: Array<{ actionId: string; error: string }>;
 }
+
+export interface TableMeta {
+  importId: string;
+  rows: number;
+  rejected: number;
+  chunks: number;
+  importedAt: string;
+  fileName: string;
+  by: string;
+  origin: 'file' | 'shopify';
+}
+
+export interface ImportStatus {
+  tables: Partial<Record<ImportKind, TableMeta>>;
+  history: Array<TableMeta & { kind: ImportKind }>;
+  shopify: { configured: boolean; shop?: string; mode?: string; savedAt?: string };
+}
+
+export interface SyncResult {
+  shop: string;
+  days: number;
+  orders: number;
+  tables: Record<string, number>;
+  notes: string[];
+}
+
+export interface Playbook {
+  title: string;
+  url: string;
+  space: string | null;
+  excerpt: string;
+  lastModified: string | null;
+}
+
+export type PlaybookResult =
+  | { available: true; label: string; query: string; playbooks: Playbook[] }
+  | { available: false; message: string };
 
 export interface TaskLogEntry {
   issueKey: string;

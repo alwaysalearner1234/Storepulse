@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { call, filterPayload, type ActionPlan, type AlertRow, type Bootstrap, type CreateResult, type IssueRow, type Settings, type TaskLogEntry, type TaskPreview } from '../api';
+import { call, filterPayload, type ActionPlan, type AlertRow, type Bootstrap, type CreateResult, type IssueRow, type PlaybookResult, type Settings, type TaskLogEntry, type TaskPreview } from '../api';
 import { Badge, Card, EvidenceList, Status } from '../components';
 import { useResolver } from '../hooks';
 import type { PageProps } from './Analytics';
@@ -154,6 +154,7 @@ export function PlanPage({ filters, boot, setFilters }: PageProps) {
           </Card>
         )}
       </Status>
+      <PlaybooksCard topics={state.data?.actions.map((a) => PLAYBOOK_TOPIC[a.kind]) ?? []} />
       <Card title="Tasks created by StorePulse" subtitle="Audit log of approved follow-up work.">
         <Status state={log}>
           {(rows) =>
@@ -173,6 +174,57 @@ export function PlanPage({ filters, boot, setFilters }: PageProps) {
         </Status>
       </Card>
     </>
+  );
+}
+
+const PLAYBOOK_TOPIC: Record<string, string> = {
+  replenish: 'replenishment',
+  pricing: 'markdown',
+  returns: 'returns',
+  supplier_cost: 'supplier',
+  escalate_issues: 'escalation',
+};
+
+function PlaybooksCard({ topics }: { topics: string[] }) {
+  const [query, setQuery] = useState('');
+  const [submitted, setSubmitted] = useState('');
+  const [started, setStarted] = useState(false);
+  const payload = { query: submitted };
+  const res = useResolver<PlaybookResult>('playbooks', payload, JSON.stringify(payload), started);
+  const search = (q: string) => {
+    setQuery(q);
+    setSubmitted(q);
+    setStarted(true);
+  };
+  return (
+    <Card title="Related playbooks" subtitle="Approved Confluence procedures. Only pages you can view, with the configured playbook label, are shown.">
+      <div className="toolbar">
+        <input value={query} placeholder="Topic, for example replenishment" maxLength={80} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search(query)} />
+        <button className="btn ghost" onClick={() => search(query)}>Search</button>
+        {[...new Set(topics)].map((t) => <button key={t} className="chip" onClick={() => search(t)}>{t}</button>)}
+      </div>
+      {started && (
+        <Status state={res}>
+          {(r) =>
+            !r.available ? (
+              <div className="notice">{r.message}</div>
+            ) : r.playbooks.length === 0 ? (
+              <p className="muted">No playbooks found with the label "{r.label}"{r.query ? ` matching "${r.query}"` : ''}. Add the label to approved procedure pages in Confluence.</p>
+            ) : (
+              <ul className="playbooks">
+                {r.playbooks.map((p) => (
+                  <li key={p.url || p.title}>
+                    {p.url ? <a href={p.url} target="_blank" rel="noopener noreferrer">{p.title}</a> : <strong>{p.title}</strong>}
+                    {p.space && <span className="muted small"> in {p.space}</span>}
+                    {p.excerpt && <div className="small muted">{p.excerpt}</div>}
+                  </li>
+                ))}
+              </ul>
+            )
+          }
+        </Status>
+      )}
+    </Card>
   );
 }
 
@@ -295,6 +347,10 @@ export function SettingsPage({ boot, onSaved }: { boot: Bootstrap; onSaved: (s: 
           ) : (
             <input disabled={!boot.isAdmin} value={form.jiraProjectKey} maxLength={10} onChange={(e) => setForm({ ...form, jiraProjectKey: e.target.value.toUpperCase() })} />
           )}
+        </label>
+        <label className="field">Confluence playbook label
+          <input disabled={!boot.isAdmin} value={form.playbookLabel} maxLength={50} onChange={(e) => setForm({ ...form, playbookLabel: e.target.value })} />
+          <span className="muted small">Pages with this label count as approved playbooks.</span>
         </label>
         <label className="field">Issue type for follow-up tasks
           <input disabled={!boot.isAdmin} value={form.jiraIssueType} maxLength={60} onChange={(e) => setForm({ ...form, jiraIssueType: e.target.value })} />

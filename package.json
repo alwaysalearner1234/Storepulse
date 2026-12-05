@@ -7,6 +7,7 @@
     "typecheck": "tsc --noEmit",
     "build:ui": "npm --prefix static/dashboard run build",
     "check:engine": "tsx scripts/check-engine.ts",
+    "check:import": "tsx scripts/check-import.ts",
     "lint:forge": "forge lint"
   },
   "dependencies": {
