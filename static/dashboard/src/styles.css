@@ -121,3 +121,13 @@ summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 
 .playbooks { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
 .playbooks a { font-weight: 600; }
+
+.chip.view { display: inline-flex; gap: 6px; align-items: center; padding: 2px 8px; }
+.linkish { background: none; border: 0; padding: 2px; cursor: pointer; font: inherit; color: inherit; }
+.mdbox { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; background: var(--sunken); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.nav-badge { background: var(--bad); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 6px; margin-left: 6px; }
+.gadget { padding: 8px; }
+.gadget-title { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.gadget-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.gadget-tile { background: var(--sunken); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.gadget-tile .kpi-value { font-size: 20px; }

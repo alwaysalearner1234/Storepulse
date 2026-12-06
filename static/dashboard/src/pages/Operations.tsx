@@ -16,7 +16,7 @@ export function AlertsPage({ filters }: PageProps) {
     setBusy(id);
     setErr(null);
     try {
-      await call('acknowledgeAlert', { alertId: id });
+      await call('acknowledgeAlert', { alertKey: id });
       alerts.reload();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -44,7 +44,7 @@ export function AlertsPage({ filters }: PageProps) {
                       {a.status === 'acknowledged' ? (
                         <span className="muted small">Acknowledged</span>
                       ) : (
-                        <button className="btn ghost" disabled={busy === a.id} onClick={() => ack(a.id)}>Acknowledge</button>
+                        <button className="btn ghost" disabled={busy === a.key} onClick={() => ack(a.key)}>Acknowledge</button>
                       )}
                     </header>
                     <p>{a.message}</p>
@@ -314,6 +314,16 @@ export function SettingsPage({ boot, onSaved }: { boot: Bootstrap; onSaved: (s: 
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const projects = useResolver<Array<{ key: string; name: string }>>('projects', undefined, 'projects');
 
+  const suggest = async () => {
+    try {
+      const t = await call<Record<string, number>>('suggestTargets');
+      setForm({ ...form, weeklyRevenueTargets: t });
+      setMsg({ ok: true, text: 'Targets filled from each store\'s average weekly revenue over the last 8 weeks. Edit them, then save.' });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
   const save = async () => {
     setSaving(true);
     setMsg(null);
@@ -356,6 +366,22 @@ export function SettingsPage({ boot, onSaved }: { boot: Bootstrap; onSaved: (s: 
           <input disabled={!boot.isAdmin} value={form.jiraIssueType} maxLength={60} onChange={(e) => setForm({ ...form, jiraIssueType: e.target.value })} />
         </label>
       </div>
+      <h4>Weekly revenue targets</h4>
+      <p className="muted small">Used by the forecast to judge which stores may miss. Leave blank for no target.</p>
+      <table className="table compact">
+        <thead><tr><th>Store</th><th className="num">Weekly revenue target ($)</th></tr></thead>
+        <tbody>
+          {boot.locations.map((l) => (
+            <tr key={l.id}>
+              <td>{l.name}</td>
+              <td className="num">
+                <input type="number" min={0} step={1000} disabled={!boot.isAdmin} value={form.weeklyRevenueTargets[l.id] ?? ''} onChange={(e) => setForm({ ...form, weeklyRevenueTargets: { ...form.weeklyRevenueTargets, [l.id]: e.target.value === '' ? 0 : Number(e.target.value) } })} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {boot.isAdmin && <button className="btn ghost" type="button" onClick={suggest}>Fill with each store's recent weekly average</button>}
       {msg && <div className={`notice ${msg.ok ? '' : 'error'}`}>{msg.text}</div>}
       {boot.isAdmin && <button className="btn" disabled={saving} onClick={save}>{saving ? 'Saving...' : 'Save settings'}</button>}
       <div className="caveats">

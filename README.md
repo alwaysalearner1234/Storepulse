@@ -20,7 +20,9 @@ Retail business intelligence for Jira, built on Atlassian Forge. It has a Jira g
 
 Planted story in the sample data: Birmingham revenue falls about 14% because Electronics and Home SKUs stock out after delayed replenishment, with rising returns. Hoover gross margin falls about 2.5 pts from deep Apparel markdowns. Home & Kitchen unit costs rise 9% chain-wide.
 
-Not built: forecasting and predictive insights, the optional Jira dashboard widget, saved/recurring reports, and alert notifications (alerts are shown in the app and acknowledged there).
+Also built from the brief's wider scope: predictive insights (target forecast), weekly and monthly reports with saved views and scheduled snapshots, alert notifications, and a Jira dashboard gadget.
+
+Not built: sales-channel filters (the data has no channel field), notification by email or push (Forge has no direct channel; alerts notify in the app), and publishing reports to Confluence (reports can be copied or downloaded as Markdown).
 
 ## Run it
 
@@ -39,6 +41,13 @@ forge install -e development --product jira --site <your-site>.atlassian.net
 Then open **Apps > StorePulse** in Jira. In **Settings** (Jira admin) pick the project that receives follow-up tasks. Open Rovo chat and choose **Retail Analyst**, or use the "Ask Retail Analyst" button.
 
 Re-run `npm run build:ui` before each `forge deploy` that changes the UI. Use `forge tunnel` for the backend; run `npm --prefix static/dashboard run dev` only for layout work, since Forge bridge calls need the Jira host.
+
+## Forecast, reports, alerts and the gadget
+
+- **Forecast** (Reports & forecast tab, and the `forecast-targets` agent action): fits a straight line to up to 8 weeks of weekly revenue, projects 4 weeks with an 80% range, and compares it with each store's weekly revenue target (Settings, admins; a button fills them from each store's recent average). Status is likely to miss, at risk, or on track. It ignores seasonality, promotions and stock recovery, and says so. It needs at least 5 weeks of history.
+- **Reports**: weekly (7 days) or monthly (28 days), company-wide or per store, with key figures, store ranking, what changed and why, alerts, replenish-first list, overdue issues, outlook and caveats. Copy or download as Markdown. Save a named view; views marked "Generate weekly" are also produced by a weekly scheduled trigger along with an all-stores report (last 12 kept). Scheduled runs have no user, so they omit live Jira issues.
+- **Alert notifications**: a daily scheduled trigger (and a refresh when the app opens if the last one is over 6 hours old) records each alert condition once. Users get a Jira flag listing alerts that appeared since they last looked, with the store manager named, and a badge on the Alerts tab. Acknowledgements are per condition (rule and store) and reset when the condition clears. There is no email or push: Forge has no direct channel for that.
+- **Dashboard gadget** (`jira:dashboardGadget`, "StorePulse summary"): revenue, margin, inventory at risk and alerts for the last 28 days. Edit it to pick a store. It uses the same bundle as the full page.
 
 ## Using your own data (P1)
 
@@ -65,6 +74,8 @@ It uses the REST Admin API (version 2026-10), which Shopify labels legacy but st
 
 - `npm run typecheck` checks the backend. `npm --prefix static/dashboard run typecheck` checks the UI.
 - `npm run check:engine` prints KPIs, store ranking, alerts, drivers and a plan for the sample data.
+- `npm run check:reports` checks the normal CDF, target validation, forecast ranges and ordering, no-target and short-history cases, and report rendering.
+- `npm run check:notifications` checks that alerts notify once, acknowledgements reset when a condition clears, and each user has their own read position.
 - `npm run check:import` runs 11 assertions: validation rules, header mapping, building a dataset from imported rows (it reproduces the sample's KPIs exactly), cost handling, sparse inventory, and the Shopify mapper.
 
 ## Design notes
@@ -78,4 +89,4 @@ It uses the REST Admin API (version 2026-10), which Shopify labels legacy but st
 
 ## Verify before relying on it
 
-This was built without a logged-in Forge CLI, so these have not run against a real site: `forge lint`, deploy and install, `rovo.open`, Jira issue creation (issue type name and required fields vary by project), agent tool selection, Confluence CQL search, Forge KVS chunk storage under real load, XLSX parsing in the Custom UI (the CSP may differ), and the Shopify API calls. Adding scopes or egress changes requires `forge install --upgrade`. The manifest follows the current Forge docs for `rovo:agent`, `action` and `jira:globalPage`, but recheck module and scope requirements as the brief advises.
+This was built without a logged-in Forge CLI, so these have not run against a real site: `forge lint`, deploy and install, `rovo.open`, Jira issue creation (issue type name and required fields vary by project), agent tool selection, Confluence CQL search, Forge KVS chunk storage under real load, XLSX parsing in the Custom UI (the CSP may differ), and the Shopify API calls. Also untested on a real site: the scheduled triggers, the dashboard gadget, Jira flags and clipboard or download inside the Custom UI iframe. Adding scopes or egress changes requires `forge install --upgrade`. The manifest follows the current Forge docs for `rovo:agent`, `action` and `jira:globalPage`, but recheck module and scope requirements as the brief advises.

@@ -20,8 +20,10 @@ export type AlertRule =
   | 'overdue_issues';
 
 export interface Alert {
-  /** Stable id: rule + location + period, so acknowledgements survive refreshes. */
+  /** Period-specific id, unique per evaluation. */
   id: string;
+  /** Stable condition key (rule + store). Acknowledgements and notifications use this, so they survive a sliding window. */
+  key: string;
   rule: AlertRule;
   severity: 'high' | 'medium';
   locationId: string;
@@ -56,6 +58,7 @@ export function evaluateAlerts(ds: Dataset, settings: Settings, range?: Range): 
     const pri = computeTotals(ds, prior, { locationId: loc.id });
     const base = { locationId: loc.id, locationName: loc.name, period };
     const id = (rule: AlertRule) => `${rule}:${loc.id}:${period.from}_${period.to}`;
+    const key = (rule: AlertRule) => `${rule}:${loc.id}`;
     const sev = (observed: number, threshold: number): 'high' | 'medium' =>
       Math.abs(observed) >= Math.abs(threshold) * 2 ? 'high' : 'medium';
 
@@ -64,6 +67,7 @@ export function evaluateAlerts(ds: Dataset, settings: Settings, range?: Range): 
       alerts.push({
         ...base,
         id: id('revenue_drop'),
+        key: key('revenue_drop'),
         rule: 'revenue_drop',
         severity: sev(revChange, settings.revenueDropAlertPct),
         metric: 'Revenue change vs prior period',
@@ -84,6 +88,7 @@ export function evaluateAlerts(ds: Dataset, settings: Settings, range?: Range): 
       alerts.push({
         ...base,
         id: id('margin_drop'),
+        key: key('margin_drop'),
         rule: 'margin_drop',
         severity: sev(marginDelta, settings.marginDropAlertPts),
         metric: 'Gross margin change (points)',
@@ -104,6 +109,7 @@ export function evaluateAlerts(ds: Dataset, settings: Settings, range?: Range): 
       alerts.push({
         ...base,
         id: id('high_returns'),
+        key: key('high_returns'),
         rule: 'high_returns',
         severity: sev(cur.returnRate, settings.returnRateAlertPct),
         metric: 'Returns as % of net sales',
@@ -123,6 +129,7 @@ export function evaluateAlerts(ds: Dataset, settings: Settings, range?: Range): 
       alerts.push({
         ...base,
         id: id('deep_discounting'),
+        key: key('deep_discounting'),
         rule: 'deep_discounting',
         severity: sev(cur.discountRate, settings.discountDepthAlertPct),
         metric: 'Discount as % of gross sales',
@@ -144,6 +151,7 @@ export function evaluateAlerts(ds: Dataset, settings: Settings, range?: Range): 
       alerts.push({
         ...base,
         id: id('low_availability'),
+        key: key('low_availability'),
         rule: 'low_availability',
         severity: avail.pct < settings.availabilityTargetPct - 5 ? 'high' : 'medium',
         metric: 'In-stock availability',
@@ -166,6 +174,7 @@ export function evaluateAlerts(ds: Dataset, settings: Settings, range?: Range): 
       alerts.push({
         ...base,
         id: id('overdue_issues'),
+        key: key('overdue_issues'),
         rule: 'overdue_issues',
         severity: 'high',
         metric: 'Overdue high-priority issues',

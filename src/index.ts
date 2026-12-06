@@ -1,10 +1,24 @@
 import Resolver from '@forge/resolver';
+import { forecastTargets as projectTargets, suggestWeeklyTargets } from './engine/forecast';
 import { IMPORT_KINDS, validateRows, type ImportKind } from './engine/importSchema';
+import { buildReport } from './engine/report';
 import { sanitizeSettings } from './engine/settings';
 import { searchPlaybooks as findPlaybooks } from './server/confluence';
 import { clearTable, finalizeImport, ImportError, loadStatus, writeChunk } from './server/dataStore';
 import { isJiraAdmin, listProjects } from './server/jira';
 import * as svc from './server/service';
+import {
+  deleteView,
+  generateSnapshots,
+  getSnapshot,
+  listSnapshots,
+  listViews,
+  parseType,
+  refreshAlertFeed,
+  renderReport,
+  saveView,
+  takeNewFeedItems,
+} from './server/reports';
 import { clearShopifyConfig, getShopifyStatus, saveShopifyConfig, syncShopify } from './server/shopify';
 import { acknowledgeAlert, loadSettings, loadTaskLog, saveSettings } from './server/storage';
 
@@ -54,10 +68,10 @@ resolver.define('taskLog', () => safe(() => loadTaskLog()));
 resolver.define('projects', () => safe(() => listProjects()));
 resolver.define('acknowledgeAlert', ({ payload, context }) =>
   safe(async () => {
-    const id = String(obj(payload).alertId ?? '');
-    if (!/^[a-z_]+:[a-z0-9_-]+:\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}$/.test(id)) throw new svc.InputError('Invalid alert id.');
+    const id = String(obj(payload).alertKey ?? '');
+    if (!/^[a-z_]+:[a-z0-9-]+$/.test(id)) throw new svc.InputError('Invalid alert key.');
     await acknowledgeAlert(id, context.accountId ?? 'unknown');
-    return { alertId: id };
+    return { alertKey: id };
   }),
 );
 resolver.define('saveSettings', ({ payload }) =>
@@ -124,6 +138,40 @@ resolver.define('playbooks', ({ payload }) =>
   safe(async () => findPlaybooks((await loadSettings()).playbookLabel, obj(payload).query, 5)),
 );
 
+// Forecast, reports and notifications.
+resolver.define('forecast', ({ payload }) =>
+  safe(async () => {
+    const ctx = await svc.loadContext();
+    return projectTargets(ctx.ds, ctx.settings, svc.parseFilters(ctx.ds, obj(payload)).scope);
+  }),
+);
+resolver.define('suggestTargets', () => safe(async () => suggestWeeklyTargets((await svc.loadContext()).ds)));
+resolver.define('report', ({ payload }) =>
+  safe(async () => {
+    const ctx = await svc.loadContext();
+    const p = obj(payload);
+    const { scope } = svc.parseFilters(ctx.ds, { locationId: p.locationId });
+    return renderReport(buildReport(ctx.ds, ctx.settings, { type: parseType(p.type), locationId: scope.locationId }));
+  }),
+);
+resolver.define('reportViews', () => safe(() => listViews()));
+resolver.define('saveReportView', ({ payload, context }) =>
+  safe(async () => saveView(await svc.loadContext({ live: false }), obj(payload), context.accountId ?? 'unknown')),
+);
+resolver.define('deleteReportView', ({ payload, context }) =>
+  safe(async () => deleteView(obj(payload).id, context.accountId ?? 'unknown', await isJiraAdmin())),
+);
+resolver.define('reportSnapshots', () => safe(() => listSnapshots()));
+resolver.define('reportSnapshot', ({ payload }) => safe(() => getSnapshot(obj(payload).id)));
+resolver.define('alertSummary', ({ context }) =>
+  safe(async () => {
+    const ctx = await svc.loadContext();
+    const newItems = await takeNewFeedItems(ctx, context.accountId ?? 'unknown');
+    const open = (await svc.alerts(ctx, {})).filter((a) => a.status === 'open');
+    return { openHigh: open.filter((a) => a.severity === 'high').length, openTotal: open.length, newItems: newItems.slice(0, 5), newCount: newItems.length };
+  }),
+);
+
 export const handler = resolver.getDefinitions();
 
 /* ------------------------------------------------------------------ */
@@ -182,6 +230,21 @@ export function searchPlaybooks(payload: ActionArgs) {
   return run(async () => findPlaybooks((await loadSettings()).playbookLabel, payload.query, Number(payload.limit) || 5));
 }
 
+export function forecastTargets(payload: ActionArgs) {
+  return run(async () => {
+    const ctx = await svc.loadContext();
+    return projectTargets(ctx.ds, ctx.settings, svc.parseFilters(ctx.ds, { locationId: payload.locationId }).scope);
+  });
+}
+
+export function generateReport(payload: ActionArgs) {
+  return run(async () => {
+    const ctx = await svc.loadContext();
+    const { scope } = svc.parseFilters(ctx.ds, { locationId: payload.locationId });
+    return buildReport(ctx.ds, ctx.settings, { type: parseType(payload.type ?? 'weekly'), locationId: scope.locationId });
+  });
+}
+
 export function generateActionPlan(payload: ActionArgs) {
   return run(async () => svc.plan(await svc.loadContext(), payload));
 }
@@ -205,4 +268,18 @@ export function createJiraTasks(payload: ActionArgs, context?: ActionContext) {
     const result = await svc.createTasks(ctx, payload, typeof accountId === 'string' ? accountId : 'unknown');
     return { status: 'created', ...result };
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Scheduled triggers (no user context: Jira lookups are skipped)       */
+/* ------------------------------------------------------------------ */
+
+export async function dailyAlerts() {
+  const result = await refreshAlertFeed(await svc.loadContext({ live: false }));
+  console.log('StorePulse alert refresh', JSON.stringify(result));
+}
+
+export async function weeklyReports() {
+  const created = await generateSnapshots(await svc.loadContext({ live: false }));
+  console.log('StorePulse report snapshots created', created);
 }

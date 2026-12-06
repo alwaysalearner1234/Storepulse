@@ -50,6 +50,13 @@ export async function acknowledgeAlert(alertId: string, accountId: string): Prom
   await kvs.set(ALERT_STATUS_KEY, all);
 }
 
+export async function clearAcks(keys: string[]): Promise<void> {
+  const all = await loadAlertStatuses();
+  let changed = false;
+  for (const k of keys) if (k in all) { delete all[k]; changed = true; }
+  if (changed) await kvs.set(ALERT_STATUS_KEY, all);
+}
+
 export async function loadTaskLog(): Promise<TaskLogEntry[]> {
   return (await kvs.get<TaskLogEntry[]>(TASK_LOG_KEY)) ?? [];
 }

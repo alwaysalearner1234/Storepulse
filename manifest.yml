@@ -5,6 +5,23 @@ modules:
       resource: dashboard
       resolver:
         function: resolver
+  jira:dashboardGadget:
+    - key: storepulse-gadget
+      title: StorePulse summary
+      description: Revenue, gross margin, inventory at risk and open alerts for the last 28 days. Choose a store or show all stores.
+      thumbnail: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      resource: dashboard
+      resolver:
+        function: resolver
+      edit:
+        resource: dashboard
+  scheduledTrigger:
+    - key: daily-alerts
+      function: daily-alerts-fn
+      interval: day
+    - key: weekly-reports
+      function: weekly-reports-fn
+      interval: week
   rovo:agent:
     - key: retail-analyst
       name: Retail Analyst
@@ -24,6 +41,8 @@ modules:
         - find-operational-issues
         - generate-action-plan
         - search-playbooks
+        - forecast-targets
+        - generate-report
         - create-jira-tasks
   action:
     - key: get-business-overview
@@ -162,6 +181,33 @@ modules:
           type: string
           required: false
           description: Period end as YYYY-MM-DD.
+    - key: forecast-targets
+      name: Forecast targets
+      function: forecast-targets-fn
+      actionVerb: GET
+      description: Estimate which stores may miss their weekly revenue targets over the next 4 weeks. Returns recent weekly revenue, a trend projection with an 80 percent range, the configured target, a rough chance of missing it, a status, and the assumptions behind the estimate. This is a trend extrapolation, not a certainty.
+      inputs:
+        locationId:
+          title: Store
+          type: string
+          required: false
+          description: Store name. Omit for all stores.
+    - key: generate-report
+      name: Generate report
+      function: generate-report-fn
+      actionVerb: GET
+      description: Build a weekly (last 7 days) or monthly (last 28 days) operations report with key figures, store ranking, alerts, what changed and why, replenishment priorities, overdue issues, outlook and caveats. Does not create or send anything.
+      inputs:
+        type:
+          title: Report type
+          type: string
+          required: false
+          description: weekly or monthly. Default weekly.
+        locationId:
+          title: Store
+          type: string
+          required: false
+          description: Store name. Omit for all stores.
     - key: search-playbooks
       name: Search playbooks
       function: search-playbooks-fn
@@ -219,6 +265,16 @@ modules:
       handler: index.findOperationalIssues
     - key: generate-action-plan-fn
       handler: index.generateActionPlan
+    - key: forecast-targets-fn
+      handler: index.forecastTargets
+    - key: generate-report-fn
+      handler: index.generateReport
+    - key: daily-alerts-fn
+      handler: index.dailyAlerts
+      timeoutSeconds: 120
+    - key: weekly-reports-fn
+      handler: index.weeklyReports
+      timeoutSeconds: 300
     - key: search-playbooks-fn
       handler: index.searchPlaybooks
     - key: create-jira-tasks-fn

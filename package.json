@@ -8,6 +8,8 @@
     "build:ui": "npm --prefix static/dashboard run build",
     "check:engine": "tsx scripts/check-engine.ts",
     "check:import": "tsx scripts/check-import.ts",
+    "check:reports": "tsx scripts/check-reports.ts",
+    "check:notifications": "tsx scripts/check-notifications.ts",
     "lint:forge": "forge lint"
   },
   "dependencies": {

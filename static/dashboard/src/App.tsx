@@ -1,11 +1,12 @@
-import { rovo } from '@forge/bridge';
+import { rovo, showFlag } from '@forge/bridge';
 import { useCallback, useEffect, useState } from 'react';
-import { call, type Bootstrap, type Filters, type Settings } from './api';
+import { call, type AlertSummary, type Bootstrap, type Filters, type Settings } from './api';
 import { Status } from './components';
 import { addDays } from './format';
 import { useResolver } from './hooks';
 import { InventoryPage, OverviewPage, ProductsPage, StoresPage, type PageProps } from './pages/Analytics';
 import { DataPage } from './pages/Data';
+import { ReportsPage } from './pages/Reports';
 import { AlertsPage, PlanPage, SettingsPage } from './pages/Operations';
 
 const TABS = [
@@ -15,6 +16,7 @@ const TABS = [
   ['inventory', 'Inventory & fulfillment'],
   ['alerts', 'Alerts & operations'],
   ['plan', 'Insights & action plan'],
+  ['reports', 'Reports & forecast'],
   ['data', 'Data & imports'],
   ['settings', 'Settings'],
 ] as const;
@@ -41,6 +43,32 @@ function Shell({ initial }: { initial: Bootstrap }) {
   });
   const [rovoMsg, setRovoMsg] = useState<string | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
+  const [summary, setSummary] = useState<AlertSummary | null>(null);
+
+  // Notify about alert conditions that appeared since this user last looked.
+  useEffect(() => {
+    let cancelled = false;
+    call<AlertSummary>('alertSummary')
+      .then((s) => {
+        if (cancelled) return;
+        setSummary(s);
+        if (s.newCount > 0) {
+          const top = s.newItems.slice(0, 3).map((i) => `${i.title}${i.manager ? ` (manager: ${i.manager})` : ''}`).join('; ');
+          showFlag({
+            id: 'storepulse-new-alerts',
+            type: s.newItems.some((i) => i.severity === 'high') ? 'warning' : 'info',
+            title: `${s.newCount} new StorePulse alert${s.newCount > 1 ? 's' : ''}`,
+            description: top,
+            isAutoDismiss: false,
+            actions: [{ text: 'View alerts', onClick: () => setTab('alerts') }],
+          });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const setFilters = useCallback((patch: Partial<Filters>) => setFiltersState((f) => ({ ...f, ...patch })), []);
 
@@ -86,11 +114,11 @@ function Shell({ initial }: { initial: Bootstrap }) {
       {rovoMsg && <div className="notice error">{rovoMsg}</div>}
       <nav className="tabs" aria-label="StorePulse sections">
         {TABS.map(([id, label]) => (
-          <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined}>{label}</button>
+          <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined}>{label}{id === 'alerts' && summary && summary.openHigh > 0 && <span className="nav-badge" title="Unacknowledged high-severity alerts">{summary.openHigh}</span>}</button>
         ))}
       </nav>
       {boot.dataSource.warning && tab !== 'data' && <div className="notice error">{boot.dataSource.warning}</div>}
-      {tab !== 'settings' && tab !== 'data' && (
+      {tab !== 'settings' && tab !== 'data' && tab !== 'reports' && (
         <div className="filters" role="group" aria-label="Filters">
           <label>From <input type="date" value={filters.from} min={boot.dataRange.from} max={filters.to} onChange={(e) => e.target.value && setFilters({ from: e.target.value })} /></label>
           <label>To <input type="date" value={filters.to} min={filters.from} max={boot.dataRange.to} onChange={(e) => e.target.value && setFilters({ to: e.target.value })} /></label>
@@ -119,6 +147,7 @@ function Shell({ initial }: { initial: Bootstrap }) {
         {tab === 'inventory' && <InventoryPage {...pageProps} />}
         {tab === 'alerts' && <AlertsPage {...pageProps} />}
         {tab === 'plan' && <PlanPage {...pageProps} />}
+        {tab === 'reports' && <ReportsPage boot={boot} />}
         {tab === 'data' && <DataPage boot={boot} onDataChanged={refreshBoot} />}
         {tab === 'settings' && <SettingsPage boot={boot} onSaved={(s: Settings) => setBoot({ ...boot, settings: s })} />}
       </main>

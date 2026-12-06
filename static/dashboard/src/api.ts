@@ -1,8 +1,10 @@
 import { invoke } from '@forge/bridge';
 import type { Alert } from '../../../src/engine/alerts';
 import type { getBusinessOverview, MetricAnalysis, StoreRow } from '../../../src/engine/analysis';
+import type { Forecast, ForecastRow } from '../../../src/engine/forecast';
 import type { InventoryAnalysis } from '../../../src/engine/inventory';
 import type { ActionPlan } from '../../../src/engine/plan';
+import type { Report } from '../../../src/engine/report';
 import type { ImportKind } from '../../../src/engine/importSchema';
 import type { Location, OperationalIssue, Range, Settings } from '../../../src/engine/types';
 
@@ -35,7 +37,7 @@ export interface Bootstrap {
 }
 
 export type Overview = ReturnType<typeof getBusinessOverview>;
-export type { Alert, ActionPlan, InventoryAnalysis, MetricAnalysis, StoreRow, Settings, Range };
+export type { Forecast, ForecastRow, Report, Alert, ActionPlan, InventoryAnalysis, MetricAnalysis, StoreRow, Settings, Range };
 
 export type AlertRow = Alert & { status: 'open' | 'acknowledged'; acknowledgedAt: string | null };
 export type IssueRow = OperationalIssue & { locationName: string; open: boolean; overdue: boolean };
@@ -117,4 +119,34 @@ export function filterPayload(f: Filters, extra: Record<string, unknown> = {}) {
   if (f.locationId) p.locationId = f.locationId;
   if (f.category) p.category = f.category;
   return p;
+}
+
+export interface RenderedReport {
+  report: Report;
+  markdown: string;
+}
+
+export interface ReportView {
+  id: string;
+  name: string;
+  type: 'weekly' | 'monthly';
+  locationId?: string;
+  recurring: boolean;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface SnapshotMeta {
+  id: string;
+  name: string;
+  type: 'weekly' | 'monthly';
+  period: Range;
+  generatedAt: string;
+}
+
+export interface AlertSummary {
+  openHigh: number;
+  openTotal: number;
+  newCount: number;
+  newItems: Array<{ key: string; title: string; severity: 'high' | 'medium'; locationName: string; manager: string; firstSeen: string }>;
 }

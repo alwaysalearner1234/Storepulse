@@ -110,6 +110,8 @@ export interface Settings {
   dataMode: 'sample' | 'imported';
   /** Confluence label that marks approved playbook pages. */
   playbookLabel: string;
+  /** Weekly revenue target per store id, in the store currency. Missing means no target. */
+  weeklyRevenueTargets: Record<string, number>;
 }
 
 export interface Range {

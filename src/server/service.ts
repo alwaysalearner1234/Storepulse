@@ -27,7 +27,8 @@ export interface Context {
   origins?: string[];
 }
 
-export async function loadContext(): Promise<Context> {
+/** live: false skips Jira lookups, for scheduled runs that have no user. */
+export async function loadContext(opts: { live?: boolean } = {}): Promise<Context> {
   const settings = await loadSettings();
   let base = getSampleDataset();
   let warning: string | undefined;
@@ -46,7 +47,7 @@ export async function loadContext(): Promise<Context> {
       warning = `Imported data could not be used (${reason}). Showing the sample retailer.`;
     }
   }
-  const ds = await withLiveIssues(base);
+  const ds = opts.live === false ? base : await withLiveIssues(base);
   return { ds, settings, warning, origins };
 }
 
@@ -165,7 +166,7 @@ export async function alerts(ctx: Context, raw: RawFilters) {
   const statuses = await loadAlertStatuses();
   const list = evaluateAlerts(ctx.ds, ctx.settings, raw.from || raw.to ? range : undefined)
     .filter((a) => !scope.locationId || a.locationId === scope.locationId)
-    .map((a) => ({ ...a, status: statuses[a.id]?.status ?? 'open', acknowledgedAt: statuses[a.id]?.at ?? null }));
+    .map((a) => ({ ...a, status: (statuses[a.key] ? 'acknowledged' : 'open') as 'open' | 'acknowledged', acknowledgedAt: statuses[a.key]?.at ?? null }));
   return list;
 }
 

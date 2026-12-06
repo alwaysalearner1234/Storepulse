@@ -16,9 +16,10 @@ export const DEFAULT_SETTINGS: Settings = {
   jiraIssueType: 'Task',
   dataMode: 'sample',
   playbookLabel: 'storepulse-playbook',
+  weeklyRevenueTargets: {},
 };
 
-type NumericKey = Exclude<keyof Settings, 'currency' | 'jiraProjectKey' | 'jiraIssueType' | 'dataMode' | 'playbookLabel'>;
+type NumericKey = Exclude<keyof Settings, 'currency' | 'jiraProjectKey' | 'jiraIssueType' | 'dataMode' | 'playbookLabel' | 'weeklyRevenueTargets'>;
 
 const LIMITS: Record<NumericKey, [number, number]> = {
   revenueDropAlertPct: [1, 90],
@@ -63,6 +64,21 @@ export function sanitizeSettings(input: unknown, current: Settings = DEFAULT_SET
   if (src.dataMode !== undefined) {
     if (src.dataMode !== 'sample' && src.dataMode !== 'imported') throw new Error('Data mode must be sample or imported.');
     out.dataMode = src.dataMode;
+  }
+  if (src.weeklyRevenueTargets !== undefined) {
+    const t = src.weeklyRevenueTargets;
+    if (!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('Revenue targets must be an object of store id to amount.');
+    const next: Record<string, number> = {};
+    const entries = Object.entries(t as Record<string, unknown>);
+    if (entries.length > 200) throw new Error('Too many revenue targets.');
+    for (const [id, v] of entries) {
+      if (!/^[a-z0-9-]{1,40}$/.test(id)) throw new Error('Invalid store id in revenue targets.');
+      if (v === null || v === '' || Number(v) === 0) continue;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 1_000_000_000) throw new Error('Revenue targets must be between 0 and 1,000,000,000.');
+      next[id] = Math.round(n);
+    }
+    out.weeklyRevenueTargets = next;
   }
   if (src.playbookLabel !== undefined) {
     const l = String(src.playbookLabel).trim();
